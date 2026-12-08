@@ -1,0 +1,38 @@
+# API and worker scale independently; the queue lives in Postgres.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: tandem
+      POSTGRES_PASSWORD: tandem
+      POSTGRES_DB: tandem
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tandem']
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    ports: ['3000:3000']
+    environment: &env
+      DATABASE_URL: postgres://tandem:tandem@db:5432/tandem
+      JWT_SECRET: ${JWT_SECRET:-local-docker-secret-change-me-0123456789}
+      RUN_WORKER: 'false'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: ['node', 'dist/worker.js']
+    environment: *env
+    deploy:
+      replicas: 2
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
